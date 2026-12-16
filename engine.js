@@ -1,7 +1,7 @@
 /**
- * BATTLEBOTS COMBAT SIMULATION ENGINE
- * Runs a 180-second match in 5-second ticks with subsystem damage,
- * ground game checks, weapon-on-weapon recoil, and 11-point judging.
+ * BATTLEBOTS COMBAT SIMULATION ENGINE (v2)
+ * Supports tick-by-tick frame snapshots, Flipper/Srimech mechanics,
+ * HUGE ground-game bypass, and 11-point judging.
  */
 
 class BattleEngine {
@@ -11,13 +11,14 @@ class BattleEngine {
     this.stateA = this.initBotState(botA);
     this.stateB = this.initBotState(botB);
     this.log = [];
+    this.frames = [];
   }
 
   initBotState(spec) {
     return {
       spec,
       weaponHp: spec.weapon.maxHp,
-      weaponRpmPct: 0.25, // Starts partially spun up out of the square
+      weaponRpmPct: 0.25,
       armor: { ...spec.armor },
       leftDriveHp: spec.drive.leftDriveHp,
       rightDriveHp: spec.drive.rightDriveHp,
@@ -28,7 +29,21 @@ class BattleEngine {
     };
   }
 
-  // Mobility factor: 1.0 = full drive, 0.45 = crab-walking, 0 = immobilized
+  cloneState(state) {
+    return {
+      spec: state.spec,
+      weaponHp: state.weaponHp,
+      weaponRpmPct: state.weaponRpmPct,
+      armor: { ...state.armor },
+      leftDriveHp: state.leftDriveHp,
+      rightDriveHp: state.rightDriveHp,
+      electronicsHp: state.electronicsHp,
+      isKo: state.isKo,
+      koReason: state.koReason,
+      stats: { ...state.stats }
+    };
+  }
+
   getMobility(bot) {
     const leftAlive = bot.leftDriveHp > 0;
     const rightAlive = bot.rightDriveHp > 0;
@@ -37,15 +52,17 @@ class BattleEngine {
     return 0.0;
   }
 
-  // Effective ground game degrades as front armor/forks get chewed up
-  getEffectiveGroundGame(bot) {
+  getEffectiveGroundGame(bot, opponent) {
+    // Bots like HUGE neutralize opponent forks/wedges
+    if (opponent.spec.intangibles.ignoresGroundGame) {
+      return 2;
+    }
     const frontRatio = Math.max(0, bot.armor.front / bot.spec.armor.front);
     return bot.spec.intangibles.groundGame * (0.4 + 0.6 * frontRatio);
   }
 
-  // Kinetic impact score scaled by weapon mass, tip speed, and current RPM
   getImpactPower(bot) {
-    if (bot.weaponHp <= 0) return 4; // Pushing/ramming damage only
+    if (bot.weaponHp <= 0) return 4;
     const { weightLbs, tipSpeedMph } = bot.spec.weapon;
     const speedFactor = Math.pow(tipSpeedMph / 200, 1.6);
     const healthFactor = 0.5 + 0.5 * (bot.weaponHp / bot.spec.weapon.maxHp);
@@ -61,33 +78,82 @@ class BattleEngine {
     bot.weaponRpmPct = Math.min(1.0, bot.weaponRpmPct + gain);
   }
 
-  applyShockCheck(bot, impactForce, timeStr) {
-    // Higher reliability reduces chance of internal ESC/battery shock
+  applyShockCheck(bot, impactForce, timeStr, tickEvents) {
     const shockChance = Math.max(0.02, (impactForce / 120) * (1 - bot.spec.intangibles.reliability * 0.08));
     if (Math.random() < shockChance) {
       const shockDmg = Math.round(12 + Math.random() * 18);
       bot.electronicsHp = Math.max(0, bot.electronicsHp - shockDmg);
-      this.log.push(`[${timeStr}] ⚡ SHOCK! ${bot.spec.name} takes internal electronics damage (-${shockDmg} Elec HP).`);
+      const msg = `[${timeStr}] ⚡ SHOCK! ${bot.spec.name} takes internal electronics damage (-${shockDmg} Elec HP).`;
+      this.log.push(msg);
+      tickEvents.push(msg);
     }
   }
 
-  applyHit(attacker, defender, zone, timeStr) {
+  applyFlip(attacker, defender, timeStr, tickEvents) {
+    const flipPower = attacker.weaponHp > 0 ? 18 + Math.random() * 14 : 4;
+    const fallDmg = Math.round(flipPower * 0.65);
+
+    defender.armor.top = Math.max(0, defender.armor.top - fallDmg);
+    defender.electronicsHp = Math.max(0, defender.electronicsHp - Math.round(fallDmg * 0.55));
+    attacker.stats.damageDealt += fallDmg;
+    attacker.stats.control += 4;
+    attacker.stats.aggression += 2;
+    attacker.weaponRpmPct = 0.35; // Hydraulic recharge
+
+    let note = "";
+    if (!defender.spec.drive.invertible) {
+      if (defender.spec.drive.hasSrimech) {
+        // Srimech reliability drops as electronics take damage
+        const srimechChance = 0.65 + (defender.electronicsHp / 100) * 0.30;
+        if (Math.random() > srimechChance) {
+          defender.isKo = true;
+          defender.koReason = "Flipped — Srimech failed";
+          note = ` 🔄 ${defender.spec.name}'s self-righter fails!`;
+        } else {
+          note = ` 🔄 ${defender.spec.name} fires its srimech and recovers.`;
+        }
+      } else {
+        defender.isKo = true;
+        defender.koReason = "Flipped — Not invertible";
+        note = ` 🐢 ${defender.spec.name} is stuck upside-down!`;
+      }
+    } else {
+      note = ` 🔁 ${defender.spec.name} lands inverted and keeps driving.`;
+    }
+
+    const msg = `[${timeStr}] 🚀 FLIP! ${attacker.spec.name} launches ${defender.spec.name} sky-high (-${fallDmg} impact).${note}`;
+    this.log.push(msg);
+    tickEvents.push(msg);
+
+    if (!defender.isKo) {
+      this.applyShockCheck(defender, flipPower, timeStr, tickEvents);
+    }
+  }
+
+  applyHit(attacker, defender, zone, timeStr, tickEvents) {
+    if (attacker.spec.archetype === "Flipper" && attacker.weaponHp > 0) {
+      this.applyFlip(attacker, defender, timeStr, tickEvents);
+      return;
+    }
+
+    // Overhead spinners like HUGE naturally strike top armor
+    if (attacker.spec.archetype === "Overhead Spinner" && Math.random() < 0.7) {
+      zone = "top";
+    }
+
     const rawPower = this.getImpactPower(attacker);
     const variance = 0.8 + Math.random() * 0.4;
     const damage = Math.round(rawPower * variance);
 
-    // 1. Apply to targeted armor zone
     defender.armor[zone] = Math.max(0, defender.armor[zone] - damage);
     attacker.stats.damageDealt += damage;
     attacker.stats.aggression += 2;
 
-    // 2. Bleed-through damage to internals if armor zone is breached
     if (defender.armor[zone] === 0) {
       const bleed = Math.round(damage * 0.4);
       defender.electronicsHp = Math.max(0, defender.electronicsHp - bleed);
     }
 
-    // 3. Tire / Drive check on side or rear hits
     let extraNote = "";
     if ((zone === "side" || zone === "rear") && Math.random() < defender.spec.drive.tireExposure) {
       const targetSide = Math.random() < 0.5 ? "leftDriveHp" : "rightDriveHp";
@@ -96,42 +162,51 @@ class BattleEngine {
       extraNote = ` 💥 Clips ${targetSide === "leftDriveHp" ? "LEFT" : "RIGHT"} drive (-${driveDmg} HP)!`;
     }
 
-    // 4. Top hits (e.g., Hammersaw) threaten weapon & electronics directly
     if (zone === "top" && defender.weaponHp > 0) {
       const wepDmg = Math.round(damage * 0.5);
       defender.weaponHp = Math.max(0, defender.weaponHp - wepDmg);
       extraNote += ` 🔨 Damages top weapon assembly (-${wepDmg} Wep HP)!`;
     }
 
-    // 5. Attacker loses some RPM on a heavy hit
     attacker.weaponRpmPct = Math.max(0.2, attacker.weaponRpmPct - 0.35);
 
-    this.log.push(
-      `[${timeStr}] ${attacker.spec.name} lands a ${damage}-pt hit to ${defender.spec.name}'s ${zone.toUpperCase()}!${extraNote}`
-    );
+    const msg = `[${timeStr}] ${attacker.spec.name} lands a ${damage}-pt hit to ${defender.spec.name}'s ${zone.toUpperCase()}!${extraNote}`;
+    this.log.push(msg);
+    tickEvents.push(msg);
 
-    // 6. Shock checks for defender (and recoil shock for heavy spinners)
-    this.applyShockCheck(defender, damage, timeStr);
+    this.applyShockCheck(defender, damage, timeStr, tickEvents);
     if (rawPower > 28) {
-      this.applyShockCheck(attacker, damage * 0.4, timeStr);
+      this.applyShockCheck(attacker, damage * 0.4, timeStr, tickEvents);
     }
   }
 
-  checkKo(bot, timeStr) {
+  checkKo(bot, timeStr, tickEvents) {
+    if (bot.isKo) {
+      const msg = `[${timeStr}] 🛑 ${bot.spec.name} is counted out (${bot.koReason})! KNOCKOUT!`;
+      this.log.push(msg);
+      tickEvents.push(msg);
+      return true;
+    }
     if (bot.electronicsHp <= 0) {
       bot.isKo = true;
       bot.koReason = "Internal electronics / smoke-out";
-      this.log.push(`[${timeStr}] 🔥 ${bot.spec.name} is smoking and unresponsive! KNOCKOUT!`);
-    } else if (this.getMobility(bot) === 0) {
+      const msg = `[${timeStr}] 🔥 ${bot.spec.name} is smoking and unresponsive! KNOCKOUT!`;
+      this.log.push(msg);
+      tickEvents.push(msg);
+      return true;
+    }
+    if (this.getMobility(bot) === 0) {
       bot.isKo = true;
       bot.koReason = "Total loss of drive";
-      this.log.push(`[${timeStr}] 🛑 ${bot.spec.name} has lost both sides of drive! KNOCKOUT!`);
+      const msg = `[${timeStr}] 🛑 ${bot.spec.name} has lost both sides of drive! KNOCKOUT!`;
+      this.log.push(msg);
+      tickEvents.push(msg);
+      return true;
     }
-    return bot.isKo;
+    return false;
   }
 
   scoreJudgesDecision() {
-    // Official BattleBots 11-point scale: Damage (5), Aggression (3), Control (3)
     const splitPoints = (valA, valB, total) => {
       const sum = valA + valB || 1;
       const ptsA = Math.round((valA / sum) * total);
@@ -156,23 +231,31 @@ class BattleEngine {
   }
 
   runMatch() {
-    this.log.push(`=== MATCH START: ${this.stateA.spec.name} vs. ${this.stateB.spec.name} ===`);
+    const startMsg = `=== MATCH START: ${this.stateA.spec.name} vs. ${this.stateB.spec.name} ===`;
+    this.log.push(startMsg);
+    this.frames.push({
+      sec: 0,
+      timeStr: "0:00",
+      events: [startMsg],
+      stateA: this.cloneState(this.stateA),
+      stateB: this.cloneState(this.stateB)
+    });
 
     for (let sec = this.tickSeconds; sec <= this.maxSeconds; sec += this.tickSeconds) {
       const timeStr = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+      const tickEvents = [];
 
       this.spinUp(this.stateA);
       this.spinUp(this.stateB);
 
-      // Engagement Roll: Ground Game + Driver Skill + Speed/Mobility
       const rollA =
-        this.getEffectiveGroundGame(this.stateA) * 1.4 +
+        this.getEffectiveGroundGame(this.stateA, this.stateB) * 1.4 +
         this.stateA.spec.intangibles.driverSkill +
         this.stateA.spec.drive.topSpeedMph * 0.25 * this.getMobility(this.stateA) +
         Math.random() * 8;
 
       const rollB =
-        this.getEffectiveGroundGame(this.stateB) * 1.4 +
+        this.getEffectiveGroundGame(this.stateB, this.stateA) * 1.4 +
         this.stateB.spec.intangibles.driverSkill +
         this.stateB.spec.drive.topSpeedMph * 0.25 * this.getMobility(this.stateB) +
         Math.random() * 8;
@@ -184,35 +267,72 @@ class BattleEngine {
       winner.stats.control += 2;
 
       if (diff < 2.2) {
-        // Head-on Weapon-to-Weapon Collision
         const recoilA = Math.round(this.getImpactPower(this.stateB) * 0.45);
         const recoilB = Math.round(this.getImpactPower(this.stateA) * 0.45);
         this.stateA.weaponHp = Math.max(0, this.stateA.weaponHp - recoilA);
         this.stateB.weaponHp = Math.max(0, this.stateB.weaponHp - recoilB);
         this.stateA.stats.aggression += 1;
         this.stateB.stats.aggression += 1;
-        this.log.push(`[${timeStr}] 💥 WEAPON-ON-WEAPON! Massive sparks fly as both bots recoil!`);
-        this.applyShockCheck(this.stateA, recoilA, timeStr);
-        this.applyShockCheck(this.stateB, recoilB, timeStr);
+        const msg = `[${timeStr}] 💥 WEAPON-ON-WEAPON! Massive sparks fly as both bots recoil!`;
+        this.log.push(msg);
+        tickEvents.push(msg);
+        this.applyShockCheck(this.stateA, recoilA, timeStr, tickEvents);
+        this.applyShockCheck(this.stateB, recoilB, timeStr, tickEvents);
       } else {
-        // Dominant angle: big win = flank/top hit, moderate win = front hit
         let zone = "front";
         if (diff > 6) {
           zone = winner.spec.archetype === "Hammersaw" ? "top" : (Math.random() < 0.7 ? "side" : "rear");
         }
-        this.applyHit(winner, loser, zone, timeStr);
+        this.applyHit(winner, loser, zone, timeStr, tickEvents);
       }
 
-      if (this.checkKo(this.stateA, timeStr)) {
-        return { winner: this.stateB.spec.name, method: `KO (${this.stateA.koReason})`, log: this.log, stateA: this.stateA, stateB: this.stateB };
+      const koA = this.checkKo(this.stateA, timeStr, tickEvents);
+      const koB = !koA && this.checkKo(this.stateB, timeStr, tickEvents);
+
+      this.frames.push({
+        sec,
+        timeStr,
+        events: tickEvents,
+        stateA: this.cloneState(this.stateA),
+        stateB: this.cloneState(this.stateB)
+      });
+
+      if (koA) {
+        return {
+          winner: this.stateB.spec.name,
+          method: `KO (${this.stateA.koReason})`,
+          durationSec: sec,
+          log: this.log,
+          frames: this.frames,
+          stateA: this.stateA,
+          stateB: this.stateB
+        };
       }
-      if (this.checkKo(this.stateB, timeStr)) {
-        return { winner: this.stateA.spec.name, method: `KO (${this.stateB.koReason})`, log: this.log, stateA: this.stateA, stateB: this.stateB };
+      if (koB) {
+        return {
+          winner: this.stateA.spec.name,
+          method: `KO (${this.stateB.koReason})`,
+          durationSec: sec,
+          log: this.log,
+          frames: this.frames,
+          stateA: this.stateA,
+          stateB: this.stateB
+        };
       }
     }
 
     const decision = this.scoreJudgesDecision();
-    this.log.push(`=== TIME EXPIRED: ${decision.winner} wins by ${decision.method}! ===`);
-    return { ...decision, log: this.log, stateA: this.stateA, stateB: this.stateB };
+    const endMsg = `=== TIME EXPIRED: ${decision.winner} wins by ${decision.method}! ===`;
+    this.log.push(endMsg);
+    this.frames[this.frames.length - 1].events.push(endMsg);
+
+    return {
+      ...decision,
+      durationSec: this.maxSeconds,
+      log: this.log,
+      frames: this.frames,
+      stateA: this.stateA,
+      stateB: this.stateB
+    };
   }
 }
