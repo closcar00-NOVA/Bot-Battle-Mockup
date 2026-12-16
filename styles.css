@@ -34,7 +34,6 @@ body {
   gap: 14px;
 }
 
-/* Header & Controls */
 .top-bar {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -66,7 +65,6 @@ body {
 .brand h1 {
   font-size: 1.15rem;
   font-weight: 800;
-  letter-spacing: 0.02em;
 }
 
 .match-controls {
@@ -98,38 +96,35 @@ select {
   border-radius: 8px;
   padding: 8px 12px;
   font-family: inherit;
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 700;
-  min-width: 165px;
+  min-width: 175px;
   cursor: pointer;
 }
 
 button {
   font-family: inherit;
   font-weight: 800;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   letter-spacing: 0.06em;
   border: none;
   border-radius: 8px;
-  padding: 9px 18px;
+  padding: 9px 16px;
   cursor: pointer;
   transition: transform 0.1s ease, opacity 0.15s ease;
 }
 
 button:active { transform: scale(0.97); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
 
-.btn-primary {
-  background: var(--green);
-  color: #06140b;
-}
-
+.btn-primary { background: var(--green); color: #06140b; }
+.btn-amber { background: var(--amber); color: #161003; }
 .btn-secondary {
   background: var(--panel-alt);
   color: var(--text);
   border: 1px solid var(--border);
 }
 
-/* Result Banner */
 .result-banner {
   background: linear-gradient(90deg, rgba(34, 197, 94, 0.18), rgba(47, 139, 255, 0.14));
   border: 1px solid var(--green);
@@ -141,9 +136,40 @@ button:active { transform: scale(0.97); }
   font-weight: 800;
 }
 
+/* Batch 100x Panel */
+.batch-panel {
+  background: var(--panel);
+  border: 1px solid var(--amber);
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.batch-stat {
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.batch-stat .label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.batch-stat .value {
+  font-size: 1.1rem;
+  font-weight: 800;
+  margin-top: 4px;
+}
+
 .hidden { display: none !important; }
 
-/* Main 3-Column Arena Grid */
 .arena-grid {
   display: grid;
   grid-template-columns: 1fr 1.35fr 1fr;
@@ -171,16 +197,8 @@ button:active { transform: scale(0.97); }
   border-bottom: 1px solid var(--border);
 }
 
-.card-header h2 {
-  font-size: 1.15rem;
-  font-weight: 800;
-}
-
-.archetype {
-  font-size: 0.78rem;
-  color: var(--muted);
-  font-weight: 600;
-}
+.card-header h2 { font-size: 1.15rem; font-weight: 800; }
+.archetype { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
 
 .status-pill {
   font-size: 0.68rem;
@@ -194,7 +212,6 @@ button:active { transform: scale(0.97); }
 .status-pill.active { background: rgba(34, 197, 94, 0.18); color: var(--green); }
 .status-pill.ko { background: rgba(239, 68, 68, 0.22); color: var(--danger); }
 
-/* Subsystem Bars */
 .group-label {
   font-size: 0.68rem;
   font-weight: 800;
@@ -205,10 +222,7 @@ button:active { transform: scale(0.97); }
 }
 
 .group-label:first-child { margin-top: 0; }
-
-.bar-row {
-  margin-bottom: 8px;
-}
+.bar-row { margin-bottom: 8px; }
 
 .bar-meta {
   display: flex;
@@ -228,7 +242,7 @@ button:active { transform: scale(0.97); }
 .bar-fill {
   height: 100%;
   border-radius: 999px;
-  transition: width 0.35s ease, background-color 0.35s ease;
+  transition: width 0.25s ease, background-color 0.25s ease;
 }
 
 .fill-high { background: var(--green); }
@@ -241,7 +255,6 @@ button:active { transform: scale(0.97); }
   gap: 8px;
 }
 
-/* Combat Log */
 .panel-header {
   display: flex;
   justify-content: space-between;
@@ -251,15 +264,45 @@ button:active { transform: scale(0.97); }
   border-bottom: 1px solid var(--border);
 }
 
-.panel-header h3 {
-  font-size: 0.85rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+.panel-header h3 { font-size: 0.85rem; font-weight: 800; letter-spacing: 0.08em; }
+
+.clock-badge {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  border-radius: 6px;
 }
 
-.muted {
-  font-size: 0.78rem;
-  color: var(--muted);
+/* Playback Controls */
+.playback-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.speed-group {
+  display: flex;
+  gap: 4px;
+}
+
+.btn-small {
+  background: var(--panel-alt);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+
+.speed-btn.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
 }
 
 .combat-log {
@@ -270,17 +313,14 @@ button:active { transform: scale(0.97); }
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px;
-  height: 410px;
+  height: 390px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.log-placeholder {
-  color: var(--muted);
-  font-family: "Montserrat", sans-serif;
-}
+.log-placeholder { color: var(--muted); font-family: "Montserrat", sans-serif; }
 
 .log-line {
   padding: 4px 6px;
@@ -293,7 +333,6 @@ button:active { transform: scale(0.97); }
 .log-line.event-ko { border-left-color: var(--danger); background: rgba(239, 68, 68, 0.14); font-weight: 600; }
 .log-line.event-sys { border-left-color: var(--green); color: #cbd5e1; font-weight: 600; }
 
-/* Judges' Scorecard */
 .scorecard {
   margin-top: 12px;
   background: var(--panel-alt);
@@ -303,26 +342,11 @@ button:active { transform: scale(0.97); }
   font-size: 0.78rem;
 }
 
-.scorecard table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 6px;
-}
-
-.scorecard th,
-.scorecard td {
-  text-align: left;
-  padding: 4px 6px;
-  border-bottom: 1px solid var(--border);
-}
-
+.scorecard table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.scorecard th, .scorecard td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .scorecard th { color: var(--muted); font-size: 0.7rem; }
 
 @media (max-width: 980px) {
-  .arena-grid {
-    grid-template-columns: 1fr;
-  }
-  .combat-log {
-    height: 300px;
-  }
+  .arena-grid { grid-template-columns: 1fr; }
+  .combat-log { height: 300px; }
 }
