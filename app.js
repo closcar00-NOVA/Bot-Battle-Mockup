@@ -1,6 +1,5 @@
 /**
- * BATTLEBOTS SIMULATOR UI CONTROLLER (v3)
- * Live playback, 100-Fight Batch Tester, and Full Roster Matrix + Clipboard Export.
+ * BATTLEBOTS SIMULATOR UI CONTROLLER (v4 - Connected to 2D BattleBox Canvas)
  */
 
 const botASelect = document.getElementById("botASelect");
@@ -25,7 +24,9 @@ const matrixTableWrap = document.getElementById("matrixTableWrap");
 const copyMatrixBtn = document.getElementById("copyMatrixBtn");
 const closeMatrixBtn = document.getElementById("closeMatrixBtn");
 
-// Playback & Matrix state
+// Initialize 2D BattleBox Visualizer
+const battleCanvas = new BattleCanvas("battleCanvas");
+
 let playbackTimer = null;
 let currentResult = null;
 let currentFrameIdx = 0;
@@ -128,13 +129,14 @@ function previewSelectedBots() {
 
   renderBotCard("A", previewEngine.stateA, true);
   renderBotCard("B", previewEngine.stateB, true);
+  battleCanvas.setBots(previewEngine.stateA, previewEngine.stateB);
 
   resultBanner.classList.add("hidden");
   scorecardBox.classList.add("hidden");
   batchPanel.classList.add("hidden");
   matchClockEl.textContent = "0:00 / 3:00";
   combatLogEl.innerHTML =
-    `<p class="log-placeholder">Ready: <strong>${botA.name}</strong> vs. <strong>${botB.name}</strong>. Press <strong>FIGHT</strong>, <strong>RUN 100x</strong>, or <strong>RUN MATRIX</strong>.</p>`;
+    `<p class="log-placeholder">Ready: <strong>${botA.name}</strong> vs. <strong>${botB.name}</strong>. Press <strong>FIGHT</strong> to watch the 2D BattleBox simulation.</p>`;
 }
 
 function classifyLogLine(line) {
@@ -198,6 +200,7 @@ function stepPlayback() {
   const frame = currentResult.frames[currentFrameIdx];
   renderBotCard("A", frame.stateA, false);
   renderBotCard("B", frame.stateB, false);
+  battleCanvas.playFrame(frame);
   matchClockEl.textContent = `${frame.timeStr} / 3:00`;
   appendLogLines(frame.events);
 
@@ -240,17 +243,13 @@ function skipToEnd() {
   const lastFrame = currentResult.frames[currentResult.frames.length - 1];
   renderBotCard("A", lastFrame.stateA, false);
   renderBotCard("B", lastFrame.stateB, false);
+  battleCanvas.playFrame(lastFrame);
   matchClockEl.textContent = `${lastFrame.timeStr} / 3:00`;
   finalizeMatchUI();
 }
 
 function simulatePair(botA, botB, runs = 100) {
-  let winsA = 0;
-  let winsB = 0;
-  let koElec = 0;
-  let koDrive = 0;
-  let koFlip = 0;
-  let totalSec = 0;
+  let winsA = 0, winsB = 0, koElec = 0, koDrive = 0, koFlip = 0, totalSec = 0;
 
   for (let i = 0; i < runs; i++) {
     const res = new BattleEngine(botA, botB).runMatch();
@@ -269,18 +268,7 @@ function simulatePair(botA, botB, runs = 100) {
   const avgSec = Math.round(totalSec / runs);
   const avgTime = `${Math.floor(avgSec / 60)}:${String(avgSec % 60).padStart(2, "0")}`;
 
-  return {
-    botA: botA.name,
-    botB: botB.name,
-    winsA,
-    winsB,
-    koTotal,
-    koElec,
-    koDrive,
-    koFlip,
-    jdTotal: runs - koTotal,
-    avgTime
-  };
+  return { botA: botA.name, botB: botB.name, winsA, winsB, koTotal, koElec, koDrive, koFlip, jdTotal: runs - koTotal, avgTime };
 }
 
 function runBatchTest(runs = 100) {
@@ -291,26 +279,11 @@ function runBatchTest(runs = 100) {
   const stats = simulatePair(botA, botB, runs);
 
   batchPanel.innerHTML = `
-    <div class="batch-stat">
-      <div class="label" style="color: var(--red)">${stats.botA} Win Rate</div>
-      <div class="value">${stats.winsA}% (${stats.winsA}/${runs})</div>
-    </div>
-    <div class="batch-stat">
-      <div class="label" style="color: var(--blue)">${stats.botB} Win Rate</div>
-      <div class="value">${stats.winsB}% (${stats.winsB}/${runs})</div>
-    </div>
-    <div class="batch-stat">
-      <div class="label">KO vs. Decision</div>
-      <div class="value">${stats.koTotal}% KO / ${stats.jdTotal}% JD</div>
-    </div>
-    <div class="batch-stat">
-      <div class="label">KO Causes (Elec / Drive / Flip)</div>
-      <div class="value">${stats.koElec} / ${stats.koDrive} / ${stats.koFlip}</div>
-    </div>
-    <div class="batch-stat">
-      <div class="label">Avg Match Length</div>
-      <div class="value">${stats.avgTime}</div>
-    </div>
+    <div class="batch-stat"><div class="label" style="color: var(--red)">${stats.botA} Win Rate</div><div class="value">${stats.winsA}% (${stats.winsA}/${runs})</div></div>
+    <div class="batch-stat"><div class="label" style="color: var(--blue)">${stats.botB} Win Rate</div><div class="value">${stats.winsB}% (${stats.winsB}/${runs})</div></div>
+    <div class="batch-stat"><div class="label">KO vs. Decision</div><div class="value">${stats.koTotal}% KO / ${stats.jdTotal}% JD</div></div>
+    <div class="batch-stat"><div class="label">KO Causes (Elec / Drive / Flip)</div><div class="value">${stats.koElec} / ${stats.koDrive} / ${stats.koFlip}</div></div>
+    <div class="batch-stat"><div class="label">Avg Match Length</div><div class="value">${stats.avgTime}</div></div>
   `;
   batchPanel.classList.remove("hidden");
 }
@@ -326,36 +299,24 @@ function runFullMatrix(runs = 100) {
     }
   }
 
-  // Render HTML Table
-  const tableRowsHtml = rows
-    .map(
-      (r) => `
-      <tr>
-        <td><strong>${r.botA}</strong> vs. <strong>${r.botB}</strong></td>
-        <td>${r.winsA}% / ${r.winsB}%</td>
-        <td>${r.koTotal}% KO / ${r.jdTotal}% JD</td>
-        <td>${r.koElec} / ${r.koDrive} / ${r.koFlip}</td>
-        <td>${r.avgTime}</td>
-      </tr>`
-    )
-    .join("");
-
   matrixTableWrap.innerHTML = `
     <table class="matrix-table">
       <thead>
-        <tr>
-          <th>Matchup</th>
-          <th>Win Split (A / B)</th>
-          <th>Outcome</th>
-          <th>KO Breakdown (E / D / F)</th>
-          <th>Avg Time</th>
-        </tr>
+        <tr><th>Matchup</th><th>Win Split (A / B)</th><th>Outcome</th><th>KO Breakdown (E / D / F)</th><th>Avg Time</th></tr>
       </thead>
-      <tbody>${tableRowsHtml}</tbody>
+      <tbody>
+        ${rows.map((r) => `
+          <tr>
+            <td><strong>${r.botA}</strong> vs. <strong>${r.botB}</strong></td>
+            <td>${r.winsA}% / ${r.winsB}%</td>
+            <td>${r.koTotal}% KO / ${r.jdTotal}% JD</td>
+            <td>${r.koElec} / ${r.koDrive} / ${r.koFlip}</td>
+            <td>${r.avgTime}</td>
+          </tr>`).join("")}
+      </tbody>
     </table>
   `;
 
-  // Build Markdown Clipboard Report
   const mdHeader = `| Matchup | Win Split | KO / JD | KO (Elec/Drive/Flip) | Avg Time |\n| :--- | :--- | :--- | :--- | :--- |`;
   const mdRows = rows.map(
     (r) => `| ${r.botA} vs. ${r.botB} | ${r.winsA}% / ${r.winsB}% | ${r.koTotal}% / ${r.jdTotal}% | ${r.koElec}/${r.koDrive}/${r.koFlip} | ${r.avgTime} |`
@@ -370,19 +331,16 @@ async function copyMatrixReport() {
   if (!latestMatrixMarkdown) return;
   try {
     await navigator.clipboard.writeText(latestMatrixMarkdown);
-    copyMatrixBtn.textContent = "COPIED!";
-    setTimeout(() => (copyMatrixBtn.textContent = "COPY REPORT"), 1800);
   } catch (err) {
-    // Fallback if clipboard API is blocked on local file://
     const ta = document.createElement("textarea");
     ta.value = latestMatrixMarkdown;
     document.body.appendChild(ta);
     ta.select();
     document.execCommand("copy");
     document.body.removeChild(ta);
-    copyMatrixBtn.textContent = "COPIED!";
-    setTimeout(() => (copyMatrixBtn.textContent = "COPY REPORT"), 1800);
   }
+  copyMatrixBtn.textContent = "COPIED!";
+  setTimeout(() => (copyMatrixBtn.textContent = "COPY REPORT"), 1800);
 }
 
 // Event Listeners
