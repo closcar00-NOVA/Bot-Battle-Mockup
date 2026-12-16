@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BattleBots Combat Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="badge">BATTLEBOX SIM</span>
+        <h1>Combat Telemetry Engine</h1>
+      </div>
+
+      <div class="match-controls">
+        <div class="selector red-corner">
+          <label for="botASelect">RED SQUARE</label>
+          <select id="botASelect"></select>
+        </div>
+
+        <button id="fightBtn" class="btn-primary">FIGHT</button>
+        <button id="resetBtn" class="btn-secondary">RESET</button>
+
+        <div class="selector blue-corner">
+          <label for="botBSelect">BLUE SQUARE</label>
+          <select id="botBSelect"></select>
+        </div>
+      </div>
+    </header>
+
+    <div id="resultBanner" class="result-banner hidden">
+      <span id="resultWinner"></span>
+      <span id="resultMethod"></span>
+    </div>
+
+    <main class="arena-grid">
+      <!-- Red Corner Telemetry -->
+      <section class="bot-card red-border" id="cardA">
+        <div class="card-header">
+          <div>
+            <h2 id="nameA">---</h2>
+            <span class="archetype" id="typeA">---</span>
+          </div>
+          <span class="status-pill ready" id="statusA">READY</span>
+        </div>
+        <div class="telemetry-body" id="telemetryA"></div>
+      </section>
+
+      <!-- Play-by-Play Combat Log -->
+      <section class="log-panel">
+        <div class="panel-header">
+          <h3>PLAY-BY-PLAY LOG</h3>
+          <span id="tickCount" class="muted">Standby</span>
+        </div>
+        <div id="combatLog" class="combat-log">
+          <p class="log-placeholder">Select two robots and press <strong>FIGHT</strong> to run a 3-minute BattleBox simulation.</p>
+        </div>
+        <div id="scorecardBox" class="scorecard hidden"></div>
+      </section>
+
+      <!-- Blue Corner Telemetry -->
+      <section class="bot-card blue-border" id="cardB">
+        <div class="card-header">
+          <div>
+            <h2 id="nameB">---</h2>
+            <span class="archetype" id="typeB">---</span>
+          </div>
+          <span class="status-pill ready" id="statusB">READY</span>
+        </div>
+        <div class="telemetry-body" id="telemetryB"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Load Data, Engine, then UI -->
+  <script src="bots.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
