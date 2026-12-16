@@ -1,24 +1,23 @@
 /**
- * BATTLEBOTS COMBAT SIMULATION ENGINE (v2)
- * Supports tick-by-tick frame snapshots, Flipper/Srimech mechanics,
- * HUGE ground-game bypass, and 11-point judging.
+ * BATTLEBOTS COMBAT SIMULATION ENGINE (v3 - Balanced + Canvas Event Hooks)
  */
 
 class BattleEngine {
   constructor(botA, botB) {
     this.tickSeconds = 5;
     this.maxSeconds = 180;
-    this.stateA = this.initBotState(botA);
-    this.stateB = this.initBotState(botB);
+    this.stateA = this.initBotState(botA, "A");
+    this.stateB = this.initBotState(botB, "B");
     this.log = [];
     this.frames = [];
   }
 
-  initBotState(spec) {
+  initBotState(spec, side) {
     return {
+      side,
       spec,
       weaponHp: spec.weapon.maxHp,
-      weaponRpmPct: 0.25,
+      weaponRpmPct: 0.35,
       armor: { ...spec.armor },
       leftDriveHp: spec.drive.leftDriveHp,
       rightDriveHp: spec.drive.rightDriveHp,
@@ -31,6 +30,7 @@ class BattleEngine {
 
   cloneState(state) {
     return {
+      side: state.side,
       spec: state.spec,
       weaponHp: state.weaponHp,
       weaponRpmPct: state.weaponRpmPct,
@@ -53,20 +53,20 @@ class BattleEngine {
   }
 
   getEffectiveGroundGame(bot, opponent) {
-    // Bots like HUGE neutralize opponent forks/wedges
-    if (opponent.spec.intangibles.ignoresGroundGame) {
-      return 2;
+    // If either bot ignores ground game (e.g., HUGE), forks are neutralized for both
+    if (bot.spec.intangibles.ignoresGroundGame || opponent.spec.intangibles.ignoresGroundGame) {
+      return 0;
     }
     const frontRatio = Math.max(0, bot.armor.front / bot.spec.armor.front);
     return bot.spec.intangibles.groundGame * (0.4 + 0.6 * frontRatio);
   }
 
   getImpactPower(bot) {
-    if (bot.weaponHp <= 0) return 4;
+    if (bot.weaponHp <= 0) return 5;
     const { weightLbs, tipSpeedMph } = bot.spec.weapon;
-    const speedFactor = Math.pow(tipSpeedMph / 200, 1.6);
+    const speedFactor = Math.pow(tipSpeedMph / 200, 1.55);
     const healthFactor = 0.5 + 0.5 * (bot.weaponHp / bot.spec.weapon.maxHp);
-    return (weightLbs * 0.28) * speedFactor * bot.weaponRpmPct * healthFactor;
+    return (weightLbs * 0.25) * speedFactor * bot.weaponRpmPct * healthFactor;
   }
 
   spinUp(bot) {
@@ -79,9 +79,9 @@ class BattleEngine {
   }
 
   applyShockCheck(bot, impactForce, timeStr, tickEvents) {
-    const shockChance = Math.max(0.02, (impactForce / 120) * (1 - bot.spec.intangibles.reliability * 0.08));
+    const shockChance = Math.max(0.02, (impactForce / 155) * (1 - bot.spec.intangibles.reliability * 0.075));
     if (Math.random() < shockChance) {
-      const shockDmg = Math.round(12 + Math.random() * 18);
+      const shockDmg = Math.round(9 + Math.random() * 13);
       bot.electronicsHp = Math.max(0, bot.electronicsHp - shockDmg);
       const msg = `[${timeStr}] ⚡ SHOCK! ${bot.spec.name} takes internal electronics damage (-${shockDmg} Elec HP).`;
       this.log.push(msg);
@@ -90,21 +90,21 @@ class BattleEngine {
   }
 
   applyFlip(attacker, defender, timeStr, tickEvents) {
-    const flipPower = attacker.weaponHp > 0 ? 18 + Math.random() * 14 : 4;
-    const fallDmg = Math.round(flipPower * 0.65);
+    const flipPower = attacker.weaponHp > 0 ? 15 + Math.random() * 12 : 4;
+    const fallDmg = Math.round(flipPower * 0.6);
 
     defender.armor.top = Math.max(0, defender.armor.top - fallDmg);
-    defender.electronicsHp = Math.max(0, defender.electronicsHp - Math.round(fallDmg * 0.55));
+    defender.electronicsHp = Math.max(0, defender.electronicsHp - Math.round(fallDmg * 0.4));
     attacker.stats.damageDealt += fallDmg;
     attacker.stats.control += 4;
     attacker.stats.aggression += 2;
-    attacker.weaponRpmPct = 0.35; // Hydraulic recharge
+    attacker.weaponRpmPct = 0.4;
 
     let note = "";
     if (!defender.spec.drive.invertible) {
       if (defender.spec.drive.hasSrimech) {
-        // Srimech reliability drops as electronics take damage
-        const srimechChance = 0.65 + (defender.electronicsHp / 100) * 0.30;
+        // Srimech works reliably until electronics are heavily damaged
+        const srimechChance = 0.80 + (defender.electronicsHp / 100) * 0.17;
         if (Math.random() > srimechChance) {
           defender.isKo = true;
           defender.koReason = "Flipped — Srimech failed";
@@ -128,16 +128,16 @@ class BattleEngine {
     if (!defender.isKo) {
       this.applyShockCheck(defender, flipPower, timeStr, tickEvents);
     }
+
+    return { type: "flip", attacker: attacker.side, zone: "top", damage: fallDmg };
   }
 
   applyHit(attacker, defender, zone, timeStr, tickEvents) {
     if (attacker.spec.archetype === "Flipper" && attacker.weaponHp > 0) {
-      this.applyFlip(attacker, defender, timeStr, tickEvents);
-      return;
+      return this.applyFlip(attacker, defender, timeStr, tickEvents);
     }
 
-    // Overhead spinners like HUGE naturally strike top armor
-    if (attacker.spec.archetype === "Overhead Spinner" && Math.random() < 0.7) {
+    if (attacker.spec.archetype === "Overhead Spinner" && Math.random() < 0.72) {
       zone = "top";
     }
 
@@ -150,7 +150,7 @@ class BattleEngine {
     attacker.stats.aggression += 2;
 
     if (defender.armor[zone] === 0) {
-      const bleed = Math.round(damage * 0.4);
+      const bleed = Math.round(damage * 0.32);
       defender.electronicsHp = Math.max(0, defender.electronicsHp - bleed);
     }
 
@@ -163,21 +163,23 @@ class BattleEngine {
     }
 
     if (zone === "top" && defender.weaponHp > 0) {
-      const wepDmg = Math.round(damage * 0.5);
+      const wepDmg = Math.round(damage * 0.45);
       defender.weaponHp = Math.max(0, defender.weaponHp - wepDmg);
       extraNote += ` 🔨 Damages top weapon assembly (-${wepDmg} Wep HP)!`;
     }
 
-    attacker.weaponRpmPct = Math.max(0.2, attacker.weaponRpmPct - 0.35);
+    attacker.weaponRpmPct = Math.max(0.25, attacker.weaponRpmPct - 0.30);
 
     const msg = `[${timeStr}] ${attacker.spec.name} lands a ${damage}-pt hit to ${defender.spec.name}'s ${zone.toUpperCase()}!${extraNote}`;
     this.log.push(msg);
     tickEvents.push(msg);
 
     this.applyShockCheck(defender, damage, timeStr, tickEvents);
-    if (rawPower > 28) {
-      this.applyShockCheck(attacker, damage * 0.4, timeStr, tickEvents);
+    if (rawPower > 26) {
+      this.applyShockCheck(attacker, damage * 0.32, timeStr, tickEvents);
     }
+
+    return { type: "hit", attacker: attacker.side, zone, damage };
   }
 
   checkKo(bot, timeStr, tickEvents) {
@@ -236,6 +238,7 @@ class BattleEngine {
     this.frames.push({
       sec: 0,
       timeStr: "0:00",
+      action: { type: "start", attacker: null, zone: null, damage: 0 },
       events: [startMsg],
       stateA: this.cloneState(this.stateA),
       stateB: this.cloneState(this.stateB)
@@ -248,27 +251,31 @@ class BattleEngine {
       this.spinUp(this.stateA);
       this.spinUp(this.stateB);
 
+      // Rebalanced Engagement Roll: Ground Game + Reach + Driver Skill + Speed + Variance
       const rollA =
-        this.getEffectiveGroundGame(this.stateA, this.stateB) * 1.4 +
-        this.stateA.spec.intangibles.driverSkill +
-        this.stateA.spec.drive.topSpeedMph * 0.25 * this.getMobility(this.stateA) +
-        Math.random() * 8;
+        this.getEffectiveGroundGame(this.stateA, this.stateB) * 0.65 +
+        this.stateA.spec.weapon.reach * 0.65 +
+        this.stateA.spec.intangibles.driverSkill * 0.60 +
+        this.stateA.spec.drive.topSpeedMph * 0.22 * this.getMobility(this.stateA) +
+        Math.random() * 12;
 
       const rollB =
-        this.getEffectiveGroundGame(this.stateB, this.stateA) * 1.4 +
-        this.stateB.spec.intangibles.driverSkill +
-        this.stateB.spec.drive.topSpeedMph * 0.25 * this.getMobility(this.stateB) +
-        Math.random() * 8;
+        this.getEffectiveGroundGame(this.stateB, this.stateA) * 0.65 +
+        this.stateB.spec.weapon.reach * 0.65 +
+        this.stateB.spec.intangibles.driverSkill * 0.60 +
+        this.stateB.spec.drive.topSpeedMph * 0.22 * this.getMobility(this.stateB) +
+        Math.random() * 12;
 
       const diff = Math.abs(rollA - rollB);
       const winner = rollA >= rollB ? this.stateA : this.stateB;
       const loser = rollA >= rollB ? this.stateB : this.stateA;
 
       winner.stats.control += 2;
+      let action = { type: "hit", attacker: winner.side, zone: "front", damage: 0 };
 
-      if (diff < 2.2) {
-        const recoilA = Math.round(this.getImpactPower(this.stateB) * 0.45);
-        const recoilB = Math.round(this.getImpactPower(this.stateA) * 0.45);
+      if (diff < 2.0) {
+        const recoilA = Math.round(this.getImpactPower(this.stateB) * 0.40);
+        const recoilB = Math.round(this.getImpactPower(this.stateA) * 0.40);
         this.stateA.weaponHp = Math.max(0, this.stateA.weaponHp - recoilA);
         this.stateB.weaponHp = Math.max(0, this.stateB.weaponHp - recoilB);
         this.stateA.stats.aggression += 1;
@@ -278,12 +285,13 @@ class BattleEngine {
         tickEvents.push(msg);
         this.applyShockCheck(this.stateA, recoilA, timeStr, tickEvents);
         this.applyShockCheck(this.stateB, recoilB, timeStr, tickEvents);
+        action = { type: "clash", attacker: null, zone: "front", damage: Math.max(recoilA, recoilB) };
       } else {
         let zone = "front";
-        if (diff > 6) {
+        if (diff > 5.5) {
           zone = winner.spec.archetype === "Hammersaw" ? "top" : (Math.random() < 0.7 ? "side" : "rear");
         }
-        this.applyHit(winner, loser, zone, timeStr, tickEvents);
+        action = this.applyHit(winner, loser, zone, timeStr, tickEvents);
       }
 
       const koA = this.checkKo(this.stateA, timeStr, tickEvents);
@@ -292,6 +300,7 @@ class BattleEngine {
       this.frames.push({
         sec,
         timeStr,
+        action,
         events: tickEvents,
         stateA: this.cloneState(this.stateA),
         stateB: this.cloneState(this.stateB)
