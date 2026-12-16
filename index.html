@@ -40,10 +40,8 @@
       <span id="resultMethod"></span>
     </div>
 
-    <!-- 100-Fight Single Matchup Batch Tester Results -->
     <section id="batchPanel" class="batch-panel hidden"></section>
 
-    <!-- Full Roster Matrix Report -->
     <section id="matrixPanel" class="matrix-panel hidden">
       <div class="matrix-header">
         <div>
@@ -71,11 +69,15 @@
         <div class="telemetry-body" id="telemetryA"></div>
       </section>
 
-      <!-- Play-by-Play Combat Log & Playback Controls -->
+      <!-- Center: 2D BattleBox + Play-by-Play Log -->
       <section class="log-panel">
         <div class="panel-header">
-          <h3>PLAY-BY-PLAY LOG</h3>
+          <h3>2D BATTLEBOX ARENA</h3>
           <span id="matchClock" class="clock-badge">0:00 / 3:00</span>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="battleCanvas" width="540" height="230"></canvas>
         </div>
 
         <div class="playback-bar">
@@ -89,7 +91,7 @@
         </div>
 
         <div id="combatLog" class="combat-log">
-          <p class="log-placeholder">Select two robots and press <strong>FIGHT</strong> for live playback, <strong>RUN 100x</strong> for one matchup, or <strong>RUN MATRIX</strong> to test the entire roster.</p>
+          <p class="log-placeholder">Select two robots and press <strong>FIGHT</strong> to watch the 2D BattleBox simulation.</p>
         </div>
         <div id="scorecardBox" class="scorecard hidden"></div>
       </section>
@@ -110,6 +112,7 @@
 
   <script src="bots.js"></script>
   <script src="engine.js"></script>
+  <script src="canvas.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
