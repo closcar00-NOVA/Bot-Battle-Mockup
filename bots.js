@@ -1,33 +1,6 @@
 /**
- * BATTLEBOTS SPECIFICATION MATRIX SCHEMA
- * --------------------------------------
- * id:           Unique string identifier
- * name:         Display name
- * archetype:    Weapon class (e.g., "Horizontal Bar", "Drum Spinner", "Vertical Disk", "Hammersaw")
- * weapon: {
- *   weightLbs:   Mass of spinning/striking weapon (max 80 lbs for spinners)
- *   tipSpeedMph: Top tip speed (capped at 250 mph by rules)
- *   spinUpSec:   Seconds to reach 100% RPM (lower = better against box-rushes)
- *   reach:       1-10 (higher = hits first in head-on exchanges)
- *   maxHp:       Structural durability of weapon assembly
- * }
- * armor: {       Directional HP pools (front is typically heaviest)
- *   front, side, rear, top
- * }
- * drive: {
- *   type:         "2WD" | "4WD"
- *   topSpeedMph:  Max arena speed
- *   tireExposure: 0.0 to 1.0 (chance a flank hit damages a drive wheel/pod directly)
- *   leftDriveHp:  Left-side drivetrain durability
- *   rightDriveHp: Right-side drivetrain durability
- *   invertible:   Can drive upside-down if flipped
- *   hasSrimech:   Has an active self-righting mechanism
- * }
- * intangibles: { Derived from historical fight performance (1-10 scale)
- *   groundGame:   Fork/wedge effectiveness (drops if front armor is damaged)
- *   driverSkill:  Ability to win angles and avoid hazards
- *   reliability:  Resistance to internal shock/ESC/battery failure on big hits
- * }
+ * BATTLEBOTS SPECIFICATION MATRIX & ROSTER
+ * Includes standard spinners, Hammersaw, Flipper (Hydra), and Overhead/High-Clearance (HUGE).
  */
 
 const BOT_ROSTER = [
@@ -46,16 +19,17 @@ const BOT_ROSTER = [
     drive: {
       type: "2WD",
       topSpeedMph: 16,
-      tireExposure: 0.75, // Large exposed wheels
+      tireExposure: 0.75,
       leftDriveHp: 75,
       rightDriveHp: 75,
       invertible: true,
       hasSrimech: false
     },
     intangibles: {
-      groundGame: 2,      // No wedges or forks; relies on pure reach
+      groundGame: 2,
+      ignoresGroundGame: false,
       driverSkill: 8,
-      reliability: 6      // Massive recoil stress on internals
+      reliability: 6
     }
   },
   {
@@ -73,7 +47,7 @@ const BOT_ROSTER = [
     drive: {
       type: "2WD",
       topSpeedMph: 18,
-      tireExposure: 0.25, // Compact, heavily guarded wheels
+      tireExposure: 0.25,
       leftDriveHp: 95,
       rightDriveHp: 95,
       invertible: true,
@@ -81,6 +55,7 @@ const BOT_ROSTER = [
     },
     intangibles: {
       groundGame: 7,
+      ignoresGroundGame: false,
       driverSkill: 10,
       reliability: 9
     }
@@ -108,6 +83,7 @@ const BOT_ROSTER = [
     },
     intangibles: {
       groundGame: 7,
+      ignoresGroundGame: false,
       driverSkill: 9,
       reliability: 8
     }
@@ -134,9 +110,66 @@ const BOT_ROSTER = [
       hasSrimech: true
     },
     intangibles: {
-      groundGame: 10,     // Dominant dustpan & forks
+      groundGame: 10,
+      ignoresGroundGame: false,
       driverSkill: 10,
       reliability: 8
+    }
+  },
+  {
+    id: "hydra",
+    name: "Hydra",
+    archetype: "Flipper",
+    weapon: {
+      weightLbs: 35,     // Hydraulic flipper arm assembly
+      tipSpeedMph: 140,  // Launch power proxy
+      spinUpSec: 1.5,    // Hydraulic recharge time
+      reach: 6,
+      maxHp: 110
+    },
+    armor: { front: 120, side: 80, rear: 75, top: 70 },
+    drive: {
+      type: "4WD",
+      topSpeedMph: 17,
+      tireExposure: 0.20,
+      leftDriveHp: 85,
+      rightDriveHp: 85,
+      invertible: false,
+      hasSrimech: true
+    },
+    intangibles: {
+      groundGame: 10,    // Ultra-low wedgelets
+      ignoresGroundGame: false,
+      driverSkill: 9,
+      reliability: 7
+    }
+  },
+  {
+    id: "huge",
+    name: "HUGE",
+    archetype: "Overhead Spinner",
+    weapon: {
+      weightLbs: 55,
+      tipSpeedMph: 215,
+      spinUpSec: 3.5,
+      reach: 10,
+      maxHp: 120
+    },
+    armor: { front: 95, side: 115, rear: 85, top: 100 },
+    drive: {
+      type: "2WD",
+      topSpeedMph: 14,
+      tireExposure: 0.65, // Giant Tegris wheels take hits, but are tough
+      leftDriveHp: 125,
+      rightDriveHp: 125,
+      invertible: true,
+      hasSrimech: false
+    },
+    intangibles: {
+      groundGame: 1,
+      ignoresGroundGame: true, // Forks pass straight underneath
+      driverSkill: 8,
+      reliability: 9
     }
   }
 ];
