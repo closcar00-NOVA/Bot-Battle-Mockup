@@ -25,6 +25,7 @@
 
         <button id="fightBtn" class="btn-primary">FIGHT</button>
         <button id="batchBtn" class="btn-amber">RUN 100x</button>
+        <button id="matrixBtn" class="btn-purple">RUN MATRIX</button>
         <button id="resetBtn" class="btn-secondary">RESET</button>
 
         <div class="selector blue-corner">
@@ -39,8 +40,23 @@
       <span id="resultMethod"></span>
     </div>
 
-    <!-- 100-Fight Batch Tester Results -->
+    <!-- 100-Fight Single Matchup Batch Tester Results -->
     <section id="batchPanel" class="batch-panel hidden"></section>
+
+    <!-- Full Roster Matrix Report -->
+    <section id="matrixPanel" class="matrix-panel hidden">
+      <div class="matrix-header">
+        <div>
+          <h3>FULL ROSTER BALANCE MATRIX (100 FIGHTS / MATCHUP)</h3>
+          <span class="muted">KO Breakdown: Elec (Smoke-out) • Drive (Immobilized) • Flip (Inverted/Srimech)</span>
+        </div>
+        <div class="matrix-actions">
+          <button id="copyMatrixBtn" class="btn-primary">COPY REPORT</button>
+          <button id="closeMatrixBtn" class="btn-secondary">CLOSE</button>
+        </div>
+      </div>
+      <div id="matrixTableWrap" class="matrix-table-wrap"></div>
+    </section>
 
     <main class="arena-grid">
       <!-- Red Corner Telemetry -->
@@ -73,7 +89,7 @@
         </div>
 
         <div id="combatLog" class="combat-log">
-          <p class="log-placeholder">Select two robots and press <strong>FIGHT</strong> for live playback, or <strong>RUN 100x</strong> to test matchup balance.</p>
+          <p class="log-placeholder">Select two robots and press <strong>FIGHT</strong> for live playback, <strong>RUN 100x</strong> for one matchup, or <strong>RUN MATRIX</strong> to test the entire roster.</p>
         </div>
         <div id="scorecardBox" class="scorecard hidden"></div>
       </section>
