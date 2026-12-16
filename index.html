@@ -24,6 +24,7 @@
         </div>
 
         <button id="fightBtn" class="btn-primary">FIGHT</button>
+        <button id="batchBtn" class="btn-amber">RUN 100x</button>
         <button id="resetBtn" class="btn-secondary">RESET</button>
 
         <div class="selector blue-corner">
@@ -38,6 +39,9 @@
       <span id="resultMethod"></span>
     </div>
 
+    <!-- 100-Fight Batch Tester Results -->
+    <section id="batchPanel" class="batch-panel hidden"></section>
+
     <main class="arena-grid">
       <!-- Red Corner Telemetry -->
       <section class="bot-card red-border" id="cardA">
@@ -51,14 +55,25 @@
         <div class="telemetry-body" id="telemetryA"></div>
       </section>
 
-      <!-- Play-by-Play Combat Log -->
+      <!-- Play-by-Play Combat Log & Playback Controls -->
       <section class="log-panel">
         <div class="panel-header">
           <h3>PLAY-BY-PLAY LOG</h3>
-          <span id="tickCount" class="muted">Standby</span>
+          <span id="matchClock" class="clock-badge">0:00 / 3:00</span>
         </div>
+
+        <div class="playback-bar">
+          <button id="pauseBtn" class="btn-small" disabled>PAUSE</button>
+          <div class="speed-group">
+            <button class="btn-small speed-btn active" data-speed="1">1x</button>
+            <button class="btn-small speed-btn" data-speed="2">2x</button>
+            <button class="btn-small speed-btn" data-speed="4">4x</button>
+          </div>
+          <button id="skipBtn" class="btn-small" disabled>SKIP TO END</button>
+        </div>
+
         <div id="combatLog" class="combat-log">
-          <p class="log-placeholder">Select two robots and press <strong>FIGHT</strong> to run a 3-minute BattleBox simulation.</p>
+          <p class="log-placeholder">Select two robots and press <strong>FIGHT</strong> for live playback, or <strong>RUN 100x</strong> to test matchup balance.</p>
         </div>
         <div id="scorecardBox" class="scorecard hidden"></div>
       </section>
@@ -77,7 +92,6 @@
     </main>
   </div>
 
-  <!-- Load Data, Engine, then UI -->
   <script src="bots.js"></script>
   <script src="engine.js"></script>
   <script src="app.js"></script>
