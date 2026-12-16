@@ -1,5 +1,7 @@
 /**
- * BATTLEBOTS COMBAT SIMULATION ENGINE (v3 - Balanced + Canvas Event Hooks)
+ * BATTLEBOTS COMBAT SIMULATION ENGINE (v4 - Full 16-Bot Archetype Support)
+ * Supports Spinners, Flippers, Overhead Spinners, Full-Body Spinners,
+ * Crushers, Lifters/Control, and Undercutters.
  */
 
 class BattleEngine {
@@ -53,7 +55,6 @@ class BattleEngine {
   }
 
   getEffectiveGroundGame(bot, opponent) {
-    // If either bot ignores ground game (e.g., HUGE), forks are neutralized for both
     if (bot.spec.intangibles.ignoresGroundGame || opponent.spec.intangibles.ignoresGroundGame) {
       return 0;
     }
@@ -103,7 +104,6 @@ class BattleEngine {
     let note = "";
     if (!defender.spec.drive.invertible) {
       if (defender.spec.drive.hasSrimech) {
-        // Srimech works reliably until electronics are heavily damaged
         const srimechChance = 0.80 + (defender.electronicsHp / 100) * 0.17;
         if (Math.random() > srimechChance) {
           defender.isKo = true;
@@ -132,18 +132,86 @@ class BattleEngine {
     return { type: "flip", attacker: attacker.side, zone: "top", damage: fallDmg };
   }
 
-  applyHit(attacker, defender, zone, timeStr, tickEvents) {
-    if (attacker.spec.archetype === "Flipper" && attacker.weaponHp > 0) {
-      return this.applyFlip(attacker, defender, timeStr, tickEvents);
+  applyCrush(attacker, defender, timeStr, tickEvents) {
+    const topDmg = Math.round(10 + Math.random() * 10);
+    const punctureDmg = Math.round(12 + Math.random() * 12);
+
+    defender.armor.top = Math.max(0, defender.armor.top - topDmg);
+    defender.electronicsHp = Math.max(0, defender.electronicsHp - punctureDmg);
+    defender.weaponRpmPct = Math.max(0.15, defender.weaponRpmPct - 0.5);
+
+    attacker.stats.damageDealt += topDmg + punctureDmg;
+    attacker.stats.control += 4;
+    attacker.stats.aggression += 2;
+
+    const msg = `[${timeStr}] 🦷 CRUSH! ${attacker.spec.name} clamps ${defender.spec.name} (-${topDmg} Top, -${punctureDmg} internal puncture)!`;
+    this.log.push(msg);
+    tickEvents.push(msg);
+
+    return { type: "hit", attacker: attacker.side, zone: "top", damage: topDmg + punctureDmg };
+  }
+
+  applyControlLift(attacker, defender, timeStr, tickEvents) {
+    const pushDmg = Math.round(8 + Math.random() * 8);
+    defender.armor.front = Math.max(0, defender.armor.front - pushDmg);
+    defender.weaponRpmPct = Math.max(0.15, defender.weaponRpmPct - 0.45);
+
+    attacker.stats.damageDealt += pushDmg;
+    attacker.stats.control += 4;
+    attacker.stats.aggression += 2;
+
+    let extra = "";
+    if (!defender.spec.drive.invertible && Math.random() < 0.22) {
+      const srimechOk = defender.spec.drive.hasSrimech && Math.random() < (0.82 + (defender.electronicsHp / 100) * 0.15);
+      if (!srimechOk) {
+        defender.isKo = true;
+        defender.koReason = "Flipped — Srimech failed";
+        extra = ` 🐢 ${defender.spec.name} is tipped over and can't self-right!`;
+      } else {
+        extra = ` 🔄 ${defender.spec.name} is tipped but self-rights!`;
+      }
     }
 
-    if (attacker.spec.archetype === "Overhead Spinner" && Math.random() < 0.72) {
+    const msg = `[${timeStr}] 🏗️ CONTROL! ${attacker.spec.name} lifts & pins ${defender.spec.name} into the wall (-${pushDmg} dmg, kills RPM).${extra}`;
+    this.log.push(msg);
+    tickEvents.push(msg);
+
+    return { type: "hit", attacker: attacker.side, zone: "front", damage: pushDmg };
+  }
+
+  applyHit(attacker, defender, zone, timeStr, tickEvents) {
+    const arch = attacker.spec.archetype;
+
+    if (arch === "Flipper" && attacker.weaponHp > 0) {
+      return this.applyFlip(attacker, defender, timeStr, tickEvents);
+    }
+    if (arch === "Crusher" && attacker.weaponHp > 0) {
+      return this.applyCrush(attacker, defender, timeStr, tickEvents);
+    }
+    if (arch === "Lifter / Control" && attacker.weaponHp > 0) {
+      return this.applyControlLift(attacker, defender, timeStr, tickEvents);
+    }
+
+    if (arch === "Overhead Spinner" && Math.random() < 0.72) {
       zone = "top";
     }
 
-    const rawPower = this.getImpactPower(attacker);
+    let rawPower = this.getImpactPower(attacker);
     const variance = 0.8 + Math.random() * 0.4;
-    const damage = Math.round(rawPower * variance);
+    let damage = Math.round(rawPower * variance);
+
+    // Undercutter bonus against front forks/wedges
+    if (arch === "Undercutter" && zone === "front") {
+      damage = Math.round(damage * 1.35);
+    }
+
+    // Full-Body Spinner 360-degree shell deflection when spun up
+    let shellNote = "";
+    if (defender.spec.archetype === "Full-Body Spinner" && defender.weaponHp > 0 && defender.weaponRpmPct > 0.65) {
+      damage = Math.round(damage * 0.75);
+      shellNote = " 🛡️ Shell deflects 25%!";
+      this.applyShockCheck(attacker, damage * 0.4, timeStr, tickEvents);
+    }
 
     defender.armor[zone] = Math.max(0, defender.armor[zone] - damage);
     attacker.stats.damageDealt += damage;
@@ -154,12 +222,13 @@ class BattleEngine {
       defender.electronicsHp = Math.max(0, defender.electronicsHp - bleed);
     }
 
-    let extraNote = "";
-    if ((zone === "side" || zone === "rear") && Math.random() < defender.spec.drive.tireExposure) {
+    let extraNote = shellNote;
+    const tireChance = defender.spec.drive.tireExposure + (arch === "Undercutter" ? 0.25 : 0);
+    if ((zone === "side" || zone === "rear" || arch === "Undercutter") && Math.random() < tireChance) {
       const targetSide = Math.random() < 0.5 ? "leftDriveHp" : "rightDriveHp";
       const driveDmg = Math.round(damage * 0.85);
       defender[targetSide] = Math.max(0, defender[targetSide] - driveDmg);
-      extraNote = ` 💥 Clips ${targetSide === "leftDriveHp" ? "LEFT" : "RIGHT"} drive (-${driveDmg} HP)!`;
+      extraNote += ` 💥 Clips ${targetSide === "leftDriveHp" ? "LEFT" : "RIGHT"} drive (-${driveDmg} HP)!`;
     }
 
     if (zone === "top" && defender.weaponHp > 0) {
@@ -175,7 +244,7 @@ class BattleEngine {
     tickEvents.push(msg);
 
     this.applyShockCheck(defender, damage, timeStr, tickEvents);
-    if (rawPower > 26) {
+    if (rawPower > 26 || arch === "Full-Body Spinner") {
       this.applyShockCheck(attacker, damage * 0.32, timeStr, tickEvents);
     }
 
@@ -251,7 +320,6 @@ class BattleEngine {
       this.spinUp(this.stateA);
       this.spinUp(this.stateB);
 
-      // Rebalanced Engagement Roll: Ground Game + Reach + Driver Skill + Speed + Variance
       const rollA =
         this.getEffectiveGroundGame(this.stateA, this.stateB) * 0.65 +
         this.stateA.spec.weapon.reach * 0.65 +
