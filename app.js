@@ -1,12 +1,13 @@
 /**
- * BATTLEBOTS SIMULATOR UI CONTROLLER (v2)
- * Handles live tick-by-tick playback, speed controls, and 100-Fight Batch Testing.
+ * BATTLEBOTS SIMULATOR UI CONTROLLER (v3)
+ * Live playback, 100-Fight Batch Tester, and Full Roster Matrix + Clipboard Export.
  */
 
 const botASelect = document.getElementById("botASelect");
 const botBSelect = document.getElementById("botBSelect");
 const fightBtn = document.getElementById("fightBtn");
 const batchBtn = document.getElementById("batchBtn");
+const matrixBtn = document.getElementById("matrixBtn");
 const resetBtn = document.getElementById("resetBtn");
 const pauseBtn = document.getElementById("pauseBtn");
 const skipBtn = document.getElementById("skipBtn");
@@ -19,13 +20,18 @@ const resultWinner = document.getElementById("resultWinner");
 const resultMethod = document.getElementById("resultMethod");
 const scorecardBox = document.getElementById("scorecardBox");
 const batchPanel = document.getElementById("batchPanel");
+const matrixPanel = document.getElementById("matrixPanel");
+const matrixTableWrap = document.getElementById("matrixTableWrap");
+const copyMatrixBtn = document.getElementById("copyMatrixBtn");
+const closeMatrixBtn = document.getElementById("closeMatrixBtn");
 
-// Playback state
+// Playback & Matrix state
 let playbackTimer = null;
 let currentResult = null;
 let currentFrameIdx = 0;
 let isPaused = false;
-let playbackSpeed = 1; // 1x, 2x, 4x
+let playbackSpeed = 1;
+let latestMatrixMarkdown = "";
 
 const SPEED_MS = { 1: 700, 2: 350, 4: 150 };
 
@@ -128,7 +134,7 @@ function previewSelectedBots() {
   batchPanel.classList.add("hidden");
   matchClockEl.textContent = "0:00 / 3:00";
   combatLogEl.innerHTML =
-    `<p class="log-placeholder">Ready: <strong>${botA.name}</strong> vs. <strong>${botB.name}</strong>. Press <strong>FIGHT</strong> for live playback or <strong>RUN 100x</strong> to test balance.</p>`;
+    `<p class="log-placeholder">Ready: <strong>${botA.name}</strong> vs. <strong>${botB.name}</strong>. Press <strong>FIGHT</strong>, <strong>RUN 100x</strong>, or <strong>RUN MATRIX</strong>.</p>`;
 }
 
 function classifyLogLine(line) {
@@ -207,6 +213,7 @@ function stepPlayback() {
 function startLiveSimulation() {
   stopPlayback();
   batchPanel.classList.add("hidden");
+  matrixPanel.classList.add("hidden");
   resultBanner.classList.add("hidden");
   scorecardBox.classList.add("hidden");
   combatLogEl.innerHTML = "";
@@ -237,46 +244,145 @@ function skipToEnd() {
   finalizeMatchUI();
 }
 
-function runBatchTest(runs = 100) {
-  stopPlayback();
-  const botA = getBotById(botASelect.value);
-  const botB = getBotById(botBSelect.value);
-
+function simulatePair(botA, botB, runs = 100) {
   let winsA = 0;
   let winsB = 0;
-  let koCount = 0;
+  let koElec = 0;
+  let koDrive = 0;
+  let koFlip = 0;
   let totalSec = 0;
 
   for (let i = 0; i < runs; i++) {
     const res = new BattleEngine(botA, botB).runMatch();
     if (res.winner === botA.name) winsA++;
     else winsB++;
-    if (res.method.startsWith("KO")) koCount++;
+
+    if (res.method.startsWith("KO")) {
+      if (res.method.includes("electronics")) koElec++;
+      else if (res.method.includes("drive")) koDrive++;
+      else if (res.method.includes("Flipped")) koFlip++;
+    }
     totalSec += res.durationSec;
   }
 
+  const koTotal = koElec + koDrive + koFlip;
   const avgSec = Math.round(totalSec / runs);
-  const avgTimeStr = `${Math.floor(avgSec / 60)}:${String(avgSec % 60).padStart(2, "0")}`;
+  const avgTime = `${Math.floor(avgSec / 60)}:${String(avgSec % 60).padStart(2, "0")}`;
+
+  return {
+    botA: botA.name,
+    botB: botB.name,
+    winsA,
+    winsB,
+    koTotal,
+    koElec,
+    koDrive,
+    koFlip,
+    jdTotal: runs - koTotal,
+    avgTime
+  };
+}
+
+function runBatchTest(runs = 100) {
+  stopPlayback();
+  matrixPanel.classList.add("hidden");
+  const botA = getBotById(botASelect.value);
+  const botB = getBotById(botBSelect.value);
+  const stats = simulatePair(botA, botB, runs);
 
   batchPanel.innerHTML = `
     <div class="batch-stat">
-      <div class="label" style="color: var(--red)">${botA.name} Win Rate</div>
-      <div class="value">${winsA}% (${winsA}/${runs})</div>
+      <div class="label" style="color: var(--red)">${stats.botA} Win Rate</div>
+      <div class="value">${stats.winsA}% (${stats.winsA}/${runs})</div>
     </div>
     <div class="batch-stat">
-      <div class="label" style="color: var(--blue)">${botB.name} Win Rate</div>
-      <div class="value">${winsB}% (${winsB}/${runs})</div>
+      <div class="label" style="color: var(--blue)">${stats.botB} Win Rate</div>
+      <div class="value">${stats.winsB}% (${stats.winsB}/${runs})</div>
     </div>
     <div class="batch-stat">
       <div class="label">KO vs. Decision</div>
-      <div class="value">${koCount}% KO / ${100 - koCount}% JD</div>
+      <div class="value">${stats.koTotal}% KO / ${stats.jdTotal}% JD</div>
+    </div>
+    <div class="batch-stat">
+      <div class="label">KO Causes (Elec / Drive / Flip)</div>
+      <div class="value">${stats.koElec} / ${stats.koDrive} / ${stats.koFlip}</div>
     </div>
     <div class="batch-stat">
       <div class="label">Avg Match Length</div>
-      <div class="value">${avgTimeStr}</div>
+      <div class="value">${stats.avgTime}</div>
     </div>
   `;
   batchPanel.classList.remove("hidden");
+}
+
+function runFullMatrix(runs = 100) {
+  stopPlayback();
+  batchPanel.classList.add("hidden");
+
+  const rows = [];
+  for (let i = 0; i < BOT_ROSTER.length; i++) {
+    for (let j = i + 1; j < BOT_ROSTER.length; j++) {
+      rows.push(simulatePair(BOT_ROSTER[i], BOT_ROSTER[j], runs));
+    }
+  }
+
+  // Render HTML Table
+  const tableRowsHtml = rows
+    .map(
+      (r) => `
+      <tr>
+        <td><strong>${r.botA}</strong> vs. <strong>${r.botB}</strong></td>
+        <td>${r.winsA}% / ${r.winsB}%</td>
+        <td>${r.koTotal}% KO / ${r.jdTotal}% JD</td>
+        <td>${r.koElec} / ${r.koDrive} / ${r.koFlip}</td>
+        <td>${r.avgTime}</td>
+      </tr>`
+    )
+    .join("");
+
+  matrixTableWrap.innerHTML = `
+    <table class="matrix-table">
+      <thead>
+        <tr>
+          <th>Matchup</th>
+          <th>Win Split (A / B)</th>
+          <th>Outcome</th>
+          <th>KO Breakdown (E / D / F)</th>
+          <th>Avg Time</th>
+        </tr>
+      </thead>
+      <tbody>${tableRowsHtml}</tbody>
+    </table>
+  `;
+
+  // Build Markdown Clipboard Report
+  const mdHeader = `| Matchup | Win Split | KO / JD | KO (Elec/Drive/Flip) | Avg Time |\n| :--- | :--- | :--- | :--- | :--- |`;
+  const mdRows = rows.map(
+    (r) => `| ${r.botA} vs. ${r.botB} | ${r.winsA}% / ${r.winsB}% | ${r.koTotal}% / ${r.jdTotal}% | ${r.koElec}/${r.koDrive}/${r.koFlip} | ${r.avgTime} |`
+  );
+  latestMatrixMarkdown = `${mdHeader}\n${mdRows.join("\n")}`;
+
+  copyMatrixBtn.textContent = "COPY REPORT";
+  matrixPanel.classList.remove("hidden");
+}
+
+async function copyMatrixReport() {
+  if (!latestMatrixMarkdown) return;
+  try {
+    await navigator.clipboard.writeText(latestMatrixMarkdown);
+    copyMatrixBtn.textContent = "COPIED!";
+    setTimeout(() => (copyMatrixBtn.textContent = "COPY REPORT"), 1800);
+  } catch (err) {
+    // Fallback if clipboard API is blocked on local file://
+    const ta = document.createElement("textarea");
+    ta.value = latestMatrixMarkdown;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    copyMatrixBtn.textContent = "COPIED!";
+    setTimeout(() => (copyMatrixBtn.textContent = "COPY REPORT"), 1800);
+  }
 }
 
 // Event Listeners
@@ -284,6 +390,9 @@ botASelect.addEventListener("change", previewSelectedBots);
 botBSelect.addEventListener("change", previewSelectedBots);
 fightBtn.addEventListener("click", startLiveSimulation);
 batchBtn.addEventListener("click", () => runBatchTest(100));
+matrixBtn.addEventListener("click", () => runFullMatrix(100));
+copyMatrixBtn.addEventListener("click", copyMatrixReport);
+closeMatrixBtn.addEventListener("click", () => matrixPanel.classList.add("hidden"));
 resetBtn.addEventListener("click", previewSelectedBots);
 skipBtn.addEventListener("click", skipToEnd);
 
